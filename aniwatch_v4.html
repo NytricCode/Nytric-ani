@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AniWatch</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.7/hls.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#08091a;--surface:#0d1120;--s2:#111827;
+  --border:#1a2240;--border2:#1e2a45;
+  --accent:#7c3aed;--a2:#a78bfa;
+  --pink:#f472b6;--green:#34d399;
+  --text:#e2e8f0;--muted:#64748b;--dim:#374168;
+  --err:#f87171;--err-bg:#1a0808;--err-br:#3b1212;
+  --ok-bg:#0d1a1a;--ok-br:#0e3a2a;--ok-text:#6ee7b7;
+}
+body{font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+
+/* Header */
+.hdr{background:var(--surface);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:10}
+.logo{font-size:17px;font-weight:800;color:var(--a2);letter-spacing:-.5px;user-select:none;white-space:nowrap}
+.srch{flex:1;position:relative}
+.srch input{width:100%;background:var(--s2);border:1px solid var(--border2);border-radius:8px;padding:8px 36px 8px 12px;color:var(--text);font-size:13px;outline:none;transition:border-color .15s}
+.srch input:focus{border-color:var(--accent)}
+.srch input::placeholder{color:var(--dim)}
+.srch-ico{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--dim);pointer-events:none;font-size:15px}
+.conn-dot{width:8px;height:8px;border-radius:50%;background:#374168;flex-shrink:0;cursor:help;transition:background .3s}
+.conn-dot.ok{background:var(--green)}
+.conn-dot.err{background:var(--err)}
+.conn-dot.loading{background:#facc15;animation:pulse .8s ease-in-out infinite alternate}
+
+/* Main */
+.main{padding:14px 16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chip{padding:4px 11px;border-radius:20px;font-size:11px;font-weight:600;cursor:pointer;background:var(--s2);border:1px solid var(--border2);color:var(--muted);transition:all .15s}
+.chip:hover{border-color:var(--accent);color:var(--a2)}
+.slbl{font-size:11px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.card{background:var(--s2);border-radius:9px;overflow:hidden;cursor:pointer;border:1px solid var(--border);transition:transform .18s,border-color .18s;position:relative}
+.card:hover{transform:translateY(-3px);border-color:var(--accent)}
+.cimg{width:100%;aspect-ratio:2/3;object-fit:cover;background:#0d1530;display:block}
+.cph{width:100%;aspect-ratio:2/3;background:#0d1530;display:flex;align-items:center;justify-content:center;color:var(--border);font-size:28px}
+.cbody{padding:8px}
+.ctitle{font-size:11px;font-weight:600;color:#cbd5e1;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cmeta{font-size:10px;color:var(--dim);margin-top:3px}
+.cbadge{position:absolute;top:5px;right:5px;font-size:9px;font-weight:800;padding:2px 6px;border-radius:8px;background:rgba(8,9,26,.88)}
+.cbadge.both{color:var(--green);border:1px solid #059669}
+.cbadge.sub{color:var(--a2);border:1px solid #6d28d9}
+.cbadge.dub{color:var(--pink);border:1px solid #be185d}
+
+.spin-wrap{display:flex;align-items:center;justify-content:center;padding:40px 0;flex-direction:column;gap:10px;color:var(--dim)}
+.spin{width:28px;height:28px;border:2px solid var(--border2);border-top-color:var(--accent);border-radius:50%;animation:sp .65s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@keyframes pulse{to{opacity:.3}}
+.empty{text-align:center;padding:40px 0;color:var(--dim);font-size:13px}
+
+/* Setup banner */
+.setup-banner{background:var(--err-bg);border:1px solid var(--err-br);border-radius:10px;padding:16px;margin-bottom:16px;font-size:12px;line-height:1.6;color:var(--err)}
+.setup-banner h3{font-size:13px;margin-bottom:8px;color:#fca5a5}
+.setup-banner code{background:#2a0a0a;padding:2px 6px;border-radius:4px;font-family:monospace;font-size:11px;color:#fca5a5}
+.setup-banner .steps{margin-top:8px;padding-left:16px;color:#fca5a5;list-style:decimal}
+.setup-banner .steps li{margin-bottom:4px}
+
+/* Modal */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:200;overflow-y:auto;padding:12px}
+.modal{background:var(--surface);border-radius:12px;border:1px solid var(--border);max-width:860px;margin:0 auto;position:relative}
+.mclose{position:absolute;top:10px;right:10px;background:var(--border);border:none;color:#94a3b8;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:14px;z-index:2;transition:background .15s}
+.mclose:hover{background:var(--accent);color:#fff}
+.mhero{display:flex;gap:16px;padding:16px;border-bottom:1px solid var(--border)}
+.mpost{width:120px;min-width:120px;border-radius:7px;overflow:hidden;border:1px solid var(--border)}
+.mpost img{width:100%;display:block}
+.mpostph{width:120px;min-width:120px;aspect-ratio:2/3;background:#0d1530;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--border);font-size:30px;border:1px solid var(--border)}
+.minfo{flex:1;min-width:0}
+.mtitle{font-size:16px;font-weight:700;color:#f1f5f9;line-height:1.3;margin-bottom:6px}
+.mtags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+.mtag{padding:2px 8px;border-radius:8px;font-size:10px;background:var(--s2);color:var(--muted);border:1px solid var(--border)}
+.msyn{font-size:12px;color:var(--muted);line-height:1.55;max-height:72px;overflow:hidden}
+.msyn.exp{max-height:none}
+.mexpand{color:var(--accent);font-size:11px;cursor:pointer;margin-top:3px;display:inline-block}
+
+/* Player */
+.player-area{padding:14px 16px}
+.type-row{display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap}
+.ttab{padding:6px 18px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid transparent;transition:all .15s}
+.ttab.sub{background:#160d30;border-color:#6d28d9;color:var(--a2)}
+.ttab.sub.active{background:#6d28d9;color:#fff}
+.ttab.dub{background:#1a0d2e;border-color:#be185d;color:var(--pink)}
+.ttab.dub.active{background:#be185d;color:#fff}
+.ttab:disabled{opacity:.35;cursor:not-allowed}
+.avail-note{font-size:11px;color:var(--dim);margin-left:2px}
+
+.eplbl{font-size:10px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:7px}
+.epgrid{display:flex;flex-wrap:wrap;gap:5px;max-height:140px;overflow-y:auto;margin-bottom:14px;padding-right:2px}
+.epgrid::-webkit-scrollbar{width:3px}
+.epgrid::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.epbtn{padding:4px 8px;border-radius:5px;font-size:11px;font-weight:600;cursor:pointer;background:var(--s2);border:1px solid var(--border);color:var(--muted);transition:all .12s;min-width:36px;text-align:center}
+.epbtn:hover{border-color:var(--accent);color:var(--a2)}
+.epbtn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+
+.vwrap{border-radius:9px;overflow:hidden;background:#000;border:1px solid var(--border)}
+.vwrap video{width:100%;aspect-ratio:16/9;display:block;background:#000}
+.vph{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#060a14;color:var(--border)}
+.vph .pi{font-size:40px}
+.vph p{font-size:12px;color:var(--dim)}
+.vload{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:#060a14;color:var(--dim)}
+.vload .spin{width:36px;height:36px}
+.vload p{font-size:12px}
+
+.errbx{background:var(--err-bg);border:1px solid var(--err-br);border-radius:7px;padding:10px 12px;font-size:11px;color:var(--err);margin-bottom:10px;line-height:1.5}
+.infobx{background:var(--ok-bg);border:1px solid var(--ok-br);border-radius:7px;padding:8px 12px;font-size:11px;color:var(--ok-text);margin-bottom:10px}
+
+.qual-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.qlbl{font-size:10px;color:var(--dim);margin-right:2px}
+.qbtn{padding:3px 9px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;background:var(--s2);border:1px solid var(--border2);color:var(--muted);transition:all .12s}
+.qbtn:hover{border-color:var(--accent);color:var(--a2)}
+.qbtn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+
+.status-bar{font-size:10px;color:var(--dim);padding:5px 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block}
+.dot.ok{background:var(--green)}
+.dot.err{background:var(--err)}
+.dot.loading{background:#facc15;animation:pulse .8s ease-in-out infinite alternate}
+
+/* Src picker row */
+.src-row{margin-bottom:12px;display:none}
+.src-lbl{font-size:10px;font-weight:700;color:var(--dim);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.src-btns{display:flex;gap:6px;flex-wrap:wrap}
+.sbtn{padding:5px 12px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;background:var(--s2);border:1px solid var(--border2);color:#94a3b8;transition:all .15s}
+.sbtn:hover{border-color:var(--accent);color:var(--a2)}
+.sbtn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="logo">⛩ AniWatch</div>
+  <div class="srch">
+    <input id="si" type="text" placeholder="Search anime..." autocomplete="off">
+    <span class="srch-ico">⌕</span>
+  </div>
+  <div class="conn-dot loading" id="connDot" title="Checking server connection..."></div>
+</div>
+
+<div class="main">
+  <div id="setupBanner" style="display:none" class="setup-banner">
+    <h3>⚠ Local server not running</h3>
+    This player requires the AniWatch proxy server to fetch streams (same as ani-cli uses).
+    <ul class="steps">
+      <li>Make sure you have <strong>Node.js</strong> installed</li>
+      <li>Open a terminal in the <code>aniwatch/</code> folder</li>
+      <li>Run: <code>node server.js</code></li>
+      <li>Reload this page</li>
+    </ul>
+    <div style="margin-top:8px;color:#9ca3af;font-size:11px">
+      The server runs entirely on your machine — no data leaves your computer.
+    </div>
+  </div>
+
+  <div class="chips" id="chips">
+    <span class="chip" onclick="qs('Attack on Titan')">Attack on Titan</span>
+    <span class="chip" onclick="qs('Demon Slayer')">Demon Slayer</span>
+    <span class="chip" onclick="qs('One Piece')">One Piece</span>
+    <span class="chip" onclick="qs('Jujutsu Kaisen')">Jujutsu Kaisen</span>
+    <span class="chip" onclick="qs('Naruto')">Naruto</span>
+    <span class="chip" onclick="qs('Dragon Ball Z')">Dragon Ball Z</span>
+    <span class="chip" onclick="qs('Death Note')">Death Note</span>
+    <span class="chip" onclick="qs('Bleach')">Bleach</span>
+    <span class="chip" onclick="qs('My Hero Academia')">My Hero Academia</span>
+    <span class="chip" onclick="qs('Fullmetal Alchemist')">FMA Brotherhood</span>
+    <span class="chip" onclick="qs('Cowboy Bebop')">Cowboy Bebop</span>
+    <span class="chip" onclick="qs('Hunter x Hunter')">Hunter × Hunter</span>
+  </div>
+  <div class="slbl" id="slbl">Pick a title to watch</div>
+  <div id="spinwrap" style="display:none" class="spin-wrap"><div class="spin"></div><span>Searching…</span></div>
+  <div class="grid" id="grid"></div>
+  <div class="empty" id="emp" style="display:none">No results. Try another title.</div>
+</div>
+
+<!-- Modal -->
+<div class="overlay" id="ov" style="display:none">
+  <div class="modal">
+    <button class="mclose" onclick="closeModal()">✕</button>
+    <div class="mhero">
+      <div id="mpost"></div>
+      <div class="minfo">
+        <div class="mtitle" id="mtitle"></div>
+        <div class="mtags" id="mtags"></div>
+        <div class="msyn" id="msyn"></div>
+        <span class="mexpand" id="mexp" style="display:none" onclick="toggleSyn()">Show more ▾</span>
+      </div>
+    </div>
+    <div class="player-area">
+      <div class="type-row">
+        <button class="ttab sub active" id="tabSub" onclick="setType('sub')">SUB</button>
+        <button class="ttab dub" id="tabDub" onclick="setType('dub')">DUB</button>
+        <span class="avail-note" id="availNote"></span>
+      </div>
+
+      <!-- Source picker (shown once stream loads) -->
+      <div class="src-row" id="srcRow">
+        <div class="src-lbl">Stream source</div>
+        <div class="src-btns" id="srcBtns"></div>
+      </div>
+
+      <div class="errbx" id="errbx" style="display:none"></div>
+      <div class="infobx" id="infobx" style="display:none"></div>
+
+      <div class="eplbl">Episodes</div>
+      <div class="epgrid" id="epg"></div>
+
+      <div class="vwrap" id="vwrap">
+        <div class="vph"><div class="pi">▶</div><p>Select an episode above</p></div>
+      </div>
+      <div class="qual-row" id="qualRow" style="display:none">
+        <span class="qlbl">Quality:</span>
+        <span id="qualBtns"></span>
+      </div>
+      <div class="status-bar" id="statusBar" style="display:none">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusTxt"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = ''; // same origin — server.js serves this file at /
+let hls = null;
+
+const S = {
+  results: [], cur: null, type: 'sub',
+  epList: [], activeEp: null,
+  sources: [], activeSrc: 0, synExp: false
+};
+
+// ── Server health check ───────────────────────────────────────────
+async function checkServer() {
+  const dot = document.getElementById('connDot');
+  try {
+    const r = await fetch('/api/search?q=test', { signal: AbortSignal.timeout(4000) });
+    if (r.ok) {
+      dot.className = 'conn-dot ok';
+      dot.title = 'Server connected ✓';
+      document.getElementById('setupBanner').style.display = 'none';
+    } else throw new Error();
+  } catch {
+    dot.className = 'conn-dot err';
+    dot.title = 'Server not running — see setup instructions';
+    document.getElementById('setupBanner').style.display = 'block';
+  }
+}
+checkServer();
+
+// ── Search ────────────────────────────────────────────────────────
+let timer;
+document.getElementById('si').addEventListener('input', e => {
+  clearTimeout(timer);
+  const q = e.target.value.trim();
+  if (!q) { resetHome(); return; }
+  timer = setTimeout(() => qs(q), 400);
+});
+document.getElementById('si').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { clearTimeout(timer); const q = e.target.value.trim(); if (q) qs(q); }
+});
+
+function resetHome() {
+  document.getElementById('slbl').textContent = 'Pick a title to watch';
+  document.getElementById('grid').innerHTML = '';
+  document.getElementById('emp').style.display = 'none';
+  document.getElementById('chips').style.display = 'flex';
+}
+
+async function qs(q) {
+  document.getElementById('si').value = q;
+  document.getElementById('chips').style.display = 'none';
+  document.getElementById('grid').innerHTML = '';
+  document.getElementById('emp').style.display = 'none';
+  document.getElementById('spinwrap').style.display = 'flex';
+  document.getElementById('slbl').textContent = `Results for "${q}"`;
+
+  try {
+    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&type=${S.type}`);
+    if (!r.ok) throw new Error('Server error ' + r.status);
+    const d = await r.json();
+    S.results = d.results || [];
+    renderGrid(S.results);
+  } catch(e) {
+    document.getElementById('emp').textContent = 'Could not reach server. Make sure node server.js is running.';
+    document.getElementById('emp').style.display = 'block';
+  }
+  document.getElementById('spinwrap').style.display = 'none';
+}
+
+function renderGrid(list) {
+  const g = document.getElementById('grid');
+  if (!list.length) { document.getElementById('emp').style.display = 'block'; return; }
+  g.innerHTML = list.map((a, i) => {
+    const sub = a.episodes?.sub || 0;
+    const dub = a.episodes?.dub || 0;
+    const badge = sub && dub ? 'both' : dub ? 'dub' : 'sub';
+    const badgeText = sub && dub ? 'DUB+SUB' : dub ? 'DUB' : 'SUB';
+    const img = a.thumbnail;
+    const score = a.score ? parseFloat(a.score).toFixed(1) : '?';
+    const eps = a.episodeCount || (sub || dub || '?');
+    return `<div class="card" onclick="openAnime(${i})">
+      ${img ? `<img class="cimg" src="${escH(img)}" loading="lazy" alt="">` : `<div class="cph">⛩</div>`}
+      <div class="cbadge ${badge}">${badgeText}</div>
+      <div class="cbody">
+        <div class="ctitle">${escH(a.title || 'Unknown')}</div>
+        <div class="cmeta">${eps} eps · ${score}★</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Open anime ────────────────────────────────────────────────────
+async function openAnime(idx) {
+  const a = S.results[idx];
+  S.cur = a; S.activeEp = null; S.sources = []; S.activeSrc = 0; S.synExp = false;
+
+  document.getElementById('mtitle').textContent = a.title || 'Unknown';
+
+  const tags = [a.type, a.season ? `${a.season.quarter} ${a.season.year}` : null].filter(Boolean);
+  document.getElementById('mtags').innerHTML = tags.map(t => `<span class="mtag">${escH(t)}</span>`).join('');
+
+  const syn = a.description ? a.description.replace(/<[^>]+>/g, '') : 'No synopsis.';
+  document.getElementById('msyn').textContent = syn;
+  document.getElementById('msyn').className = 'msyn';
+  const expBtn = document.getElementById('mexp');
+  expBtn.style.display = syn.length > 160 ? 'inline-block' : 'none';
+  expBtn.textContent = 'Show more ▾';
+
+  const post = document.getElementById('mpost');
+  post.innerHTML = a.thumbnail
+    ? `<div class="mpost"><img src="${escH(a.thumbnail)}" alt=""></div>`
+    : `<div class="mpostph">⛩</div>`;
+
+  document.getElementById('tabSub').classList.add('active');
+  document.getElementById('tabDub').classList.remove('active');
+  document.getElementById('errbx').style.display = 'none';
+  document.getElementById('infobx').style.display = 'none';
+  document.getElementById('qualRow').style.display = 'none';
+  document.getElementById('statusBar').style.display = 'none';
+  document.getElementById('srcRow').style.display = 'none';
+  resetPlayer();
+
+  document.getElementById('ov').style.display = 'block';
+  document.body.style.overflow = 'hidden';
+
+  await loadEpisodeList();
+}
+
+async function loadEpisodeList() {
+  document.getElementById('epg').innerHTML = `<div class="spin-wrap" style="padding:8px"><div class="spin" style="width:18px;height:18px"></div></div>`;
+  try {
+    const r = await fetch(`/api/episodes?id=${encodeURIComponent(S.cur.id)}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    S.epList = d[S.type] || [];
+
+    // Update dub availability
+    const hasDub = (d.dub || []).length > 0;
+    document.getElementById('tabDub').disabled = !hasDub;
+    document.getElementById('availNote').textContent = !hasDub && S.type === 'dub' ? 'No dub available' : '';
+
+    renderEpisodes();
+  } catch(e) {
+    showErr('Could not load episode list: ' + e.message);
+    document.getElementById('epg').innerHTML = '';
+  }
+}
+
+function renderEpisodes() {
+  const g = document.getElementById('epg');
+  if (!S.epList.length) {
+    g.innerHTML = `<span style="font-size:11px;color:var(--dim)">No ${S.type} episodes found.</span>`;
+    return;
+  }
+  g.innerHTML = S.epList.map(ep =>
+    `<button class="epbtn${S.activeEp === ep ? ' active' : ''}" onclick="playEp('${escH(ep)}')">${ep}</button>`
+  ).join('');
+}
+
+function setType(t) {
+  S.type = t;
+  document.getElementById('tabSub').classList.toggle('active', t === 'sub');
+  document.getElementById('tabDub').classList.toggle('active', t === 'dub');
+  S.activeEp = null;
+  resetPlayer();
+  loadEpisodeList();
+}
+
+// ── Play episode ──────────────────────────────────────────────────
+async function playEp(ep) {
+  S.activeEp = ep;
+  renderEpisodes();
+  resetPlayer();
+  showLoad();
+  hideErr();
+  hideInfo();
+  document.getElementById('srcRow').style.display = 'none';
+  document.getElementById('qualRow').style.display = 'none';
+  setStatus('loading', `Loading episode ${ep}…`);
+
+  try {
+    const r = await fetch(`/api/stream?id=${encodeURIComponent(S.cur.id)}&ep=${encodeURIComponent(ep)}&type=${S.type}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+
+    S.sources = d.sources || [];
+    if (!S.sources.length) throw new Error('No stream sources found for this episode');
+
+    S.activeSrc = 0;
+    renderSourceBtns();
+    renderQualBtns();
+    playSource(S.sources[0]);
+    showInfo(`Stream loaded · Ep ${ep} · ${S.type.toUpperCase()} · ${S.sources.length} source(s) via AllAnime`);
+    setStatus('ok', `Playing Ep ${ep} · ${S.type.toUpperCase()}`);
+  } catch(e) {
+    resetPlayer();
+    showErr(`Could not load stream: ${e.message}`);
+    setStatus('err', 'Stream failed');
+    console.error(e);
+  }
+}
+
+function playSource(src) {
+  const wrap = document.getElementById('vwrap');
+  if (hls) { hls.destroy(); hls = null; }
+
+  const video = document.createElement('video');
+  video.controls = true;
+  video.style.cssText = 'width:100%;aspect-ratio:16/9;display:block;background:#000';
+  video.setAttribute('playsinline', '');
+  wrap.innerHTML = '';
+  wrap.appendChild(video);
+
+  // Use the proxy URL (routes through our server.js with correct Referer)
+  const streamUrl = src.proxyUrl || src.url;
+
+  if ((src.type === 'hls' || streamUrl.includes('.m3u8')) && Hls.isSupported()) {
+    hls = new Hls({ enableWorker: true });
+    hls.loadSource(streamUrl);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+    hls.on(Hls.Events.ERROR, (e, d) => {
+      if (d.fatal) setStatus('err', 'Stream error — try another source');
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = streamUrl; video.play().catch(() => {});
+  } else {
+    video.src = streamUrl; video.play().catch(() => {});
+  }
+}
+
+function renderSourceBtns() {
+  const row  = document.getElementById('srcRow');
+  const btns = document.getElementById('srcBtns');
+  if (S.sources.length <= 1) { row.style.display = 'none'; return; }
+  row.style.display = 'block';
+  btns.innerHTML = S.sources.map((s, i) =>
+    `<button class="sbtn${S.activeSrc === i ? ' active' : ''}" onclick="switchSrc(${i})">${escH(s.provider || `Source ${i+1}`)} · ${escH(s.quality || 'auto')}</button>`
+  ).join('');
+}
+
+function switchSrc(i) {
+  S.activeSrc = i;
+  renderSourceBtns();
+  playSource(S.sources[i]);
+}
+
+function renderQualBtns() {
+  const row  = document.getElementById('qualRow');
+  const btns = document.getElementById('qualBtns');
+  const qualities = [...new Set(S.sources.map(s => s.quality || 'auto'))];
+  if (qualities.length <= 1) { row.style.display = 'none'; return; }
+  row.style.display = 'flex';
+  btns.innerHTML = qualities.map((q, i) =>
+    `<button class="qbtn${i === 0 ? ' active' : ''}" onclick="switchQual('${escH(q)}')">${escH(q)}</button>`
+  ).join('');
+}
+
+function switchQual(q) {
+  const src = S.sources.find(s => s.quality === q);
+  if (src) { S.activeSrc = S.sources.indexOf(src); renderSourceBtns(); renderQualBtns(); playSource(src); }
+}
+
+// ── UI helpers ────────────────────────────────────────────────────
+function showLoad() {
+  document.getElementById('vwrap').innerHTML =
+    `<div class="vload"><div class="spin"></div><p>Fetching stream…</p></div>`;
+}
+function resetPlayer() {
+  if (hls) { hls.destroy(); hls = null; }
+  document.getElementById('vwrap').innerHTML =
+    `<div class="vph"><div class="pi">▶</div><p>Select an episode above</p></div>`;
+}
+function showErr(msg) {
+  const el = document.getElementById('errbx');
+  el.textContent = msg; el.style.display = 'block';
+  document.getElementById('infobx').style.display = 'none';
+}
+function hideErr() { document.getElementById('errbx').style.display = 'none'; }
+function showInfo(msg) {
+  const el = document.getElementById('infobx');
+  el.textContent = msg; el.style.display = 'block';
+  document.getElementById('errbx').style.display = 'none';
+}
+function hideInfo() { document.getElementById('infobx').style.display = 'none'; }
+function setStatus(state, msg) {
+  const bar = document.getElementById('statusBar');
+  bar.style.display = 'flex';
+  document.getElementById('statusDot').className = `dot ${state}`;
+  document.getElementById('statusTxt').textContent = msg;
+}
+function toggleSyn() {
+  S.synExp = !S.synExp;
+  document.getElementById('msyn').className = 'msyn' + (S.synExp ? ' exp' : '');
+  document.getElementById('mexp').textContent = S.synExp ? 'Show less ▴' : 'Show more ▾';
+}
+function closeModal() {
+  if (hls) { hls.destroy(); hls = null; }
+  document.getElementById('ov').style.display = 'none';
+  document.body.style.overflow = '';
+  document.getElementById('vwrap').innerHTML = '';
+  S.activeEp = null;
+}
+function escH(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+document.getElementById('ov').addEventListener('click', e => {
+  if (e.target === document.getElementById('ov')) closeModal();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && document.getElementById('ov').style.display !== 'none') closeModal();
+});
+</script>
+</body>
+</html>
